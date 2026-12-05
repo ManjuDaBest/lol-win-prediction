@@ -210,7 +210,19 @@ The baseline is logistic regression in an sklearn `Pipeline` with two features, 
 - `golddiffat15` (quantitative), standardized
 - `side` (nominal), one-hot encoded with one category dropped
 
-I split by game, 75% train and 25% test, so both teams from a game end up in the same set.
+### Why I picked these parts
+
+**Logistic regression.** The outcome is just win or lose, and the win rate vs. gold lead plot in the EDA section is S-shaped, which is the exact shape logistic regression fits. It's also simple, so it makes a good starting point, and its coefficients are easy to read (a bigger gold coefficient means gold matters more).
+
+**`golddiffat15`.** Gold is the best single summary of who's ahead at 15 minutes. Kills, farm, towers and objectives all give gold, so one number captures a lot of what happened in the early game. The EDA showed win rate climbing steadily with it, so it should be the strongest feature to start with.
+
+**`side`.** The hypothesis test found that blue wins about 53% of games, so knowing the side should help a little, especially in close games. It's also known before the game even starts, so there's no risk of using information from the future.
+
+**Standardizing gold.** Gold leads are in the thousands, while the one-hot `side` column is just 0 or 1. sklearn's logistic regression has a built-in penalty on coefficient size, and that penalty treats features unevenly if they're on very different scales. Standardizing puts gold on a "number of standard deviations" scale, which keeps it fair and also makes the coefficient easier to interpret.
+
+**One-hot encoding `side` and dropping a category.** `side` is a category, not a number, so it has to be turned into 0/1 columns. With only two sides, one column (`is Red`) already says everything, and keeping both would just be repeating the same information.
+
+**Splitting by game.** This one matters a lot. Each game has two rows that mirror each other (if blue is +2,000 gold and wins, red is −2,000 and loses). If I split rows randomly, one team could land in training and the other in testing, and the model would basically have seen the answer. Splitting by game, 75% train and 25% test, keeps both teams of a game on the same side, so the test accuracy is an honest look at games the model hasn't seen.
 
 | | Accuracy |
 |---|---|
