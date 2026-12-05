@@ -2,7 +2,7 @@
 layout: default
 ---
 
-# Predicting League of Legends Wins at 15 Minutes
+# Halftime on the Rift: Predicting League of Legends Wins at 15 Minutes
 
 **By Adi Majumdar**
 
@@ -10,7 +10,7 @@ layout: default
 
 ---
 
-## Step 1: Introduction
+## Introduction
 
 I picked League of Legends because I already had some prior knowledge about the game, and I'm genuinely interested in digging into how a game I admire (but haven't played too much) actually works.
 
@@ -41,7 +41,7 @@ The raw data has 1,154,592 rows, 12 per game (10 players and 2 teams). After cle
 
 ---
 
-## Step 2: Data Cleaning and Exploratory Data Analysis
+## Data Cleaning and Exploratory Data Analysis
 
 ### Data cleaning
 
@@ -137,7 +137,7 @@ Blue's win rate stays between 52% and 55% every year. Games have also gotten sho
 
 ---
 
-## Step 3: Assessment of Missingness
+## Assessment of Missingness
 
 ### NMAR analysis
 
@@ -147,7 +147,7 @@ I don't think `golddiffat15` is NMAR. Whether it's missing doesn't depend on the
 
 About 10% of the 96,216 games are missing `golddiffat15` (one row per game, `partial` rows included). I ran two permutation tests on that missingness, 500 shuffles each, with α = 0.05.
 
-**League:** I used TVD since `league` is categorical. The observed TVD was **0.917** and the biggest one from the shuffles was only 0.048, so p ≈ 0 and I reject the null. The missingness **depends on league**: the missing games come almost entirely from a few leagues.
+**League:** I used TVD since `league` is categorical. The observed TVD was **0.917** and the biggest one from the shuffles was only 0.048, so p ≈ 0 and I reject the null. This suggests the missingness **depends on league**: the missing games come almost entirely from a few leagues.
 
 <iframe
   src="assets/missingness-league.html"
@@ -169,7 +169,7 @@ So dropping these rows mostly removes certain leagues, not certain kinds of game
 
 ---
 
-## Step 4: Hypothesis Testing
+## Hypothesis Testing
 
 ### Test 1: Does blue side have an advantage?
 
@@ -177,27 +177,35 @@ So dropping these rows mostly removes certain leagues, not certain kinds of game
 - **Alternative hypothesis:** Blue side wins more than 50% of games.
 - **Test statistic:** Blue side's win proportion, compared to 100,000 simulated Binomial(n, 0.5) draws. α = 0.05.
 
+**Why these choices:** the null is a claim about a proportion, so blue's win proportion is the natural statistic, and simulating fair coin flips shows what it looks like under the null. It's one-sided because blue gets first pick in the draft, so if there's an advantage I'd expect it to go to blue. I use one row per game so each game counts once, and α = 0.05 is the usual cutoff.
+
 Blue won 53.15% of the 86,006 games. None of the simulated win rates got that high, so p ≈ 0 and I reject the null. My guess is that it comes from blue getting first pick in the draft, but this test can't say why.
 
 ### Test 2: Game length, LCK vs. LPL
 
 - **Null hypothesis:** LCK and LPL games come from the same distribution of game length.
 - **Alternative hypothesis:** They come from different distributions.
-- **Test statistic:** Difference in mean game length (LCK − LPL), permutation test with 5,000 shuffles. α = 0.05.
+- **Test statistic:** Absolute difference in mean game length, \|mean(LCK) − mean(LPL)\|, permutation test with 5,000 shuffles of the league labels. α = 0.05.
 
-LCK games were 1.24 minutes longer on average (33.6 vs. 32.3). The biggest difference in the shuffles was about 0.57 minutes, so p ≈ 0 and I reject the null. That lines up with the LCK being known for slower, more careful games.
+**Why these choices:** I didn't have a strong guess about which league would be longer, so the test is two-sided, which is why the statistic is the absolute difference. Game length is numeric, so comparing means is a simple way to compare the leagues, and shuffling the league labels shows what differences look like when league doesn't matter.
 
----
-
-## Step 5: Framing a Prediction Problem
-
-This is a **binary classification** problem: predict whether a team wins (`result`). I only use stats from the 15-minute mark, since anything from later in the game would basically give away the answer. Every game has one winner and one loser, so the classes are perfectly balanced and I just used **accuracy**.
+LCK games were 1.24 minutes longer on average (33.6 vs. 32.3). The biggest difference in the shuffles was about 0.57 minutes, so p ≈ 0 and I reject the null. LCK and LPL game lengths don't seem to come from the same distribution. That lines up with the LCK being known for slower, more careful games.
 
 ---
 
-## Step 6: Baseline Model
+## Framing a Prediction Problem
 
-The baseline is logistic regression in an sklearn `Pipeline` with two features:
+This is a **binary classification** problem: predict whether a team wins. The response variable is `result` (1 = win, 0 = loss), since who wins is exactly what my question is about.
+
+**Time of prediction:** the model only uses what's known by the 15-minute mark. `side` is known before the game even starts, and the `...at15` columns and first objectives have almost always happened by then. Anything from later in the game, like final kills or game length, would basically give away the answer, so I left it out.
+
+**Metric: accuracy.** Every game has one winner and one loser, so the classes are exactly 50/50, and predicting a loss as a win is just as bad as the reverse. F1 is more useful when the positive class is rare or one kind of mistake matters more, which isn't the case here. (For the baseline, F1 and accuracy both came out to about 0.744 anyway.)
+
+---
+
+## Baseline Model
+
+The baseline is logistic regression in an sklearn `Pipeline` with two features, **1 quantitative and 1 nominal** (no ordinal features):
 
 - `golddiffat15` (quantitative), standardized
 - `side` (nominal), one-hot encoded with one category dropped
@@ -209,11 +217,11 @@ I split by game, 75% train and 25% test, so both teams from a game end up in the
 | Train | 74.1% |
 | Test | 74.4% |
 
-That's way better than the 50% you'd get from guessing. Train and test accuracy are almost the same, so it isn't overfitting. If anything, the model is too simple.
+I think that's a decent baseline. It's way better than the 50% you'd get from guessing, and train and test accuracy are almost the same, so it holds up on games it hasn't seen. It's probably too simple though, since gold is the only thing it knows about.
 
 ---
 
-## Step 7: Final Model
+## Final Model
 
 ### Features added
 
@@ -223,7 +231,7 @@ On top of `golddiffat15` and `side`, I added:
 - **`killdiffat15`** (quantitative, made from kills − deaths at 15): shows who's winning fights, which gold doesn't fully capture.
 - **`early_objectives`** (count from 0 to 4): how many of first blood, first dragon, first herald and first tower the team got. Early objectives give buffs and gold that help a team keep its lead.
 
-The quantitative features are standardized and `side` is one-hot encoded. Everything, including making the two new features, happens inside one sklearn `Pipeline`.
+In total the final model has 4 quantitative features (`golddiffat15`, `xpdiffat15`, `csdiffat15`, `killdiffat15`), 1 ordinal feature (`early_objectives`) and 1 nominal feature (`side`). The numeric ones are standardized and `side` is one-hot encoded. Standardizing matters here because the `C` penalty shrinks all coefficients the same way, so without it, features on very different scales (gold in the thousands vs. a 0–4 count) would get penalized unevenly. Everything, including making the two new features, happens inside one sklearn `Pipeline`.
 
 ### Model selection
 
@@ -255,7 +263,7 @@ The final model is about 0.9 points better than the baseline on the test set. Th
 
 ---
 
-## Step 8: Fairness Analysis
+## Fairness Analysis
 
 **Does the final model do worse on LPL games than on LCK games?**
 
