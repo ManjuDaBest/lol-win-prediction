@@ -10,7 +10,7 @@ layout: default
 
 ---
 
-## Introduction
+## Step 1: Introduction
 
 I picked League of Legends because I already had some prior knowledge about the game, and I'm genuinely interested in digging into how a game I admire (but haven't played too much) actually works.
 
@@ -41,7 +41,7 @@ The raw data has 1,154,592 rows, 12 per game (10 players and 2 teams). After cle
 
 ---
 
-## Data Cleaning and Exploratory Data Analysis
+## Step 2: Data Cleaning and Exploratory Data Analysis
 
 ### Data cleaning
 
@@ -137,7 +137,7 @@ Blue's win rate stays between 52% and 55% every year. Games have also gotten sho
 
 ---
 
-## Assessment of Missingness
+## Step 3: Assessment of Missingness
 
 ### NMAR analysis
 
@@ -169,7 +169,7 @@ So dropping these rows mostly removes certain leagues, not certain kinds of game
 
 ---
 
-## Hypothesis Testing
+## Step 4: Hypothesis Testing
 
 ### Test 1: Does blue side have an advantage?
 
@@ -189,13 +189,13 @@ LCK games were 1.24 minutes longer on average (33.6 vs. 32.3). The biggest diffe
 
 ---
 
-## Framing a Prediction Problem
+## Step 5: Framing a Prediction Problem
 
 This is a **binary classification** problem: predict whether a team wins (`result`). I only use stats from the 15-minute mark, since anything from later in the game would basically give away the answer. Every game has one winner and one loser, so the classes are perfectly balanced and I just used **accuracy**.
 
 ---
 
-## Baseline Model
+## Step 6: Baseline Model
 
 The baseline is logistic regression in an sklearn `Pipeline` with two features:
 
@@ -213,7 +213,7 @@ That's way better than the 50% you'd get from guessing. Train and test accuracy 
 
 ---
 
-## Final Model
+## Step 7: Final Model
 
 ### Features added
 
@@ -255,7 +255,7 @@ The final model is about 0.9 points better than the baseline on the test set. Th
 
 ---
 
-## Fairness Analysis
+## Step 8: Fairness Analysis
 
 **Does the final model do worse on LPL games than on LCK games?**
 
