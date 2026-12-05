@@ -12,15 +12,124 @@ layout: default
 
 ## Introduction
 
-This project looks at 86,006 complete professional League of Legends games played from 2017 to 2026. The main question is: **how well can we predict which team wins using only what has happened by the 15-minute mark?**
+League of Legends is one of the biggest esports in the world: two teams of five fight to destroy each other's base, earning gold and experience along the way to buy items and level up. [Oracle's Elixir](https://oracleselixir.com/) publishes detailed statistics for professional games from leagues around the world, including snapshots of each game at the 15-minute mark.
 
-*(Full introduction coming soon.)*
+This project centers on one question: **how well can we predict which team wins a professional game using only what has happened by the 15-minute mark, and which early advantages matter most?**
+
+A pro game lasts about 32 minutes on average, so 15 minutes is roughly halfway. If the state of the game at 15 minutes predicts the winner well, early leads "snowball"; if not, comebacks are common. That matters to fans watching a game live, to coaches deciding how much to invest in the early game, and to anyone curious how decisive early leads are in competitive games.
+
+**What I found, in short:** the state of the game at 15 minutes picks the winner about **75%** of the time. Gold lead alone gets most of the way there (74.4% test accuracy). Adding experience, creep-score and kill leads plus early objectives raises it to 75.3%. Along the way, the blue side wins 53.2% of games, LCK games run about 1.2 minutes longer than LPL games, and the final model is somewhat less accurate for LPL games (74.3%) than for LCK games (77.4%).
+
+The raw data cover 2017–2026 and contain **1,154,592 rows**: 12 per game, one for each of the 10 players and one for each of the 2 teams. After cleaning, the analysis uses **172,012 team rows from 86,006 games**. The relevant columns are:
+
+| Column | Description |
+|---|---|
+| `gameid` | Unique identifier of a game |
+| `league` | League or tournament the game was played in (e.g. LCK, LPL, LEC) |
+| `year` | Year the game was played |
+| `side` | Map side of the team: `Blue` or `Red` |
+| `result` | 1 if the team won, 0 if it lost |
+| `gamelength` | Length of the game, in seconds |
+| `golddiffat15` | Team's gold minus the opponent's gold at 15 minutes |
+| `xpdiffat15` | Team's experience minus the opponent's at 15 minutes |
+| `csdiffat15` | Team's creep score (minions and monsters killed) minus the opponent's at 15 minutes |
+| `killsat15`, `deathsat15` | Team's kills and deaths by 15 minutes |
+| `firstblood`, `firstdragon`, `firstherald`, `firsttower` | 1 if the team got that objective first, else 0 |
+| `datacompleteness` | `complete` or `partial`: whether detailed in-game data were recorded |
 
 ---
 
 ## Data Cleaning and Exploratory Data Analysis
 
-*(Coming soon.)*
+### Data cleaning
+
+1. **Kept only team rows.** Each game has 10 player rows and 2 team rows. Since the question is about which team wins, I kept the team rows, giving two rows per game, one per team.
+2. **Kept only `complete` rows.** Some leagues, mainly China's LPL and LDL, are recorded as `partial` because their detailed game timelines weren't available. Almost all of their 15-minute stats are missing (see Assessment of Missingness), so they can't help answer the question.
+3. **Dropped 38 team rows with no 15-minute snapshot.** These are `complete` rows that are still missing every 15-minute stat, and the whole question depends on those values.
+4. **Converted `gamelength` from seconds to minutes** (`gamelength_min`) so it's easier to read.
+
+The `first...` objective columns are still missing in 40–128 rows. I left them as missing and treat them as "did not get the objective" in the model. I also checked that the cleaned data are consistent: every game has exactly two team rows and exactly one winner, and the two teams' gold differences cancel out. Here are the first few rows of the cleaned data (selected columns):
+
+| gameid          | league   |   year | side   |   result |   gamelength_min |   golddiffat15 |   xpdiffat15 |   killsat15 |   deathsat15 |   firstblood |   firsttower |
+|:----------------|:---------|-------:|:-------|---------:|-----------------:|---------------:|-------------:|------------:|-------------:|-------------:|-------------:|
+| TREU/1001490056 | EU CS    |   2017 | Blue   |        1 |            33.72 |           2864 |         2168 |           3 |            0 |            1 |            1 |
+| TREU/1001490056 | EU CS    |   2017 | Red    |        0 |            33.72 |          -2864 |        -2168 |           0 |            3 |            0 |            0 |
+| TREU/1001490066 | EU CS    |   2017 | Blue   |        0 |            29.7  |          -4520 |        -4241 |           0 |            7 |            0 |            0 |
+| TREU/1001490066 | EU CS    |   2017 | Red    |        1 |            29.7  |           4520 |         4241 |           7 |            0 |            1 |            1 |
+| TREU/1001490072 | EU CS    |   2017 | Blue   |        0 |            41.08 |            984 |         1094 |           2 |            0 |            1 |            1 |
+
+### Univariate analysis
+
+These plots use one row per game, the blue side's row, so each game counts once.
+
+<iframe
+  src="assets/uni-golddiff.html"
+  width="100%"
+  height="500"
+  frameborder="0"
+></iframe>
+
+The blue side's gold lead at 15 minutes is roughly bell-shaped and centered just above zero (median +264 gold), with a standard deviation of about 3,000. Only 28.4% of games are within 1,000 gold at 15 minutes, and 9.5% already have a lead of 5,000 or more, so most games are already lopsided at the halfway point.
+
+<iframe
+  src="assets/uni-gamelength.html"
+  width="100%"
+  height="500"
+  frameborder="0"
+></iframe>
+
+Games average 32.0 minutes (median 31.2), with a long right tail of slow games lasting up to 95 minutes. Only 9.6% end before 25 minutes, so the 15-minute mark is genuinely early in almost every game.
+
+### Bivariate analysis
+
+<iframe
+  src="assets/bi-golddiff-winrate.html"
+  width="100%"
+  height="500"
+  frameborder="0"
+></iframe>
+
+Win rate climbs smoothly with a team's gold lead at 15 minutes: teams about 2,750 gold behind win 18.0% of the time, while teams about 2,750 ahead win 82.0%. This S-shaped relationship is what a logistic regression models, which is why I chose it for the baseline.
+
+<iframe
+  src="assets/bi-objectives-winrate.html"
+  width="100%"
+  height="500"
+  frameborder="0"
+></iframe>
+
+Teams that took none of the four early objectives (first blood, dragon, herald and tower) won only 17.0% of their games, while teams that took all four won 83.2%. Early objectives carry information beyond gold, which motivated the `early_objectives` feature in the final model.
+
+### Interesting aggregates
+
+Win rate by the size of a team's 15-minute gold lead, split by map side:
+
+| Gold lead at 15 min |   Blue win rate |   Red win rate |   Share of team rows |
+|:----------------|----------------:|---------------:|---------------------:|
+| Behind by 3k+   |           0.083 |          0.076 |                0.145 |
+| Behind by 1k–3k |           0.272 |          0.251 |                0.212 |
+| Within 1k       |           0.505 |          0.495 |                0.284 |
+| Ahead by 1k–3k  |           0.749 |          0.728 |                0.212 |
+| Ahead by 3k+    |           0.924 |          0.917 |                0.145 |
+
+A 3,000+ gold lead at 15 minutes turns into a win more than 91% of the time on either side, while games within 1,000 gold are essentially coin flips. At every lead size, blue wins slightly more often than red, a first hint of the blue-side advantage tested below.
+
+Grouping by year shows how the game has changed (one row per game):
+
+| Year | Games | Blue win rate | Avg. length (min) | Avg. size of gold lead at 15 |
+|---:|---:|---:|---:|---:|
+| 2017 | 4,221 | 0.551 | 35.5 | 2,139 |
+| 2018 | 5,490 | 0.538 | 34.1 | 2,078 |
+| 2019 | 7,671 | 0.529 | 32.3 | 2,466 |
+| 2020 | 9,681 | 0.527 | 32.2 | 2,395 |
+| 2021 | 10,886 | 0.529 | 31.4 | 2,460 |
+| 2022 | 10,550 | 0.523 | 31.7 | 2,481 |
+| 2023 | 9,333 | 0.533 | 31.4 | 2,359 |
+| 2024 | 8,824 | 0.530 | 31.4 | 2,332 |
+| 2025 | 9,339 | 0.532 | 32.0 | 1,974 |
+| 2026 | 9,824 | 0.537 | 31.4 | 2,411 |
+
+Blue's win rate has stayed between 52% and 55% every year, so the blue-side advantage isn't limited to one era. Average game length fell from 35.5 minutes in 2017 to about 31.4 minutes recently, so 15 minutes now covers a larger share of a typical game. *(The 2026 file also contains 187 games labeled 2027, left out of this table.)*
 
 ---
 
